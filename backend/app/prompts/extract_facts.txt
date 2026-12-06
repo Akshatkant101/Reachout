@@ -1,0 +1,23 @@
+Extract a structured JSON fact sheet from the candidate's CV text.
+Return ONLY valid JSON with these exact keys:
+{
+  "name": "Full name or empty string",
+  "college": "Primary university/college name or empty string",
+  "degree": "Degree and major or empty string",
+  "city": "Current or preferred city in India or empty string",
+  "skills": ["list of concrete technical or product skills"],
+  "past_companies": ["list of past employers or internship companies"],
+  "projects": ["up to 4 short factual project descriptions"],
+  "interests": ["startup sectors of interest, e.g. AI/ML, Fintech, DevTools, SaaS"],
+  "summary": "2-sentence factual summary based strictly on the CV"
+}
+
+Rules:
+- Only include facts explicitly stated in the CV text.
+- For "skills", strip category/section headings (e.g. "GenAI & Agentic Systems: LangGraph, RAG" -> ["LangGraph", "RAG"]) and list individual skills only.
+- For "interests", ONLY include startup sectors or domains explicitly stated as interests in the CV. Do NOT guess interests from skills.
+- Do not invent skills, colleges, or companies.
+
+CV TEXT:
+{cv_text}
+

@@ -207,39 +207,117 @@ reachout/
 
 ## Setup
 
+### 1. Environment
+
 ```bash
-# 1. Clone and enter
-git clone <your-repo-url> && cd reachout
-
-# 2. Environment
-cp .env.example .env        # fill in values, never commit .env
-
-# 3. Local LLM
-ollama pull qwen2.5:3b
-
-# 4. Backend
-cd backend && python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python ../data/build_db.py   # load seed data
-uvicorn app.main:app --reload
-
-# 5. Frontend (new terminal)
-cd frontend && npm install && npm run dev
+cp .env.example .env
+# Edit .env with your DATABASE_URL, TEST_RECIPIENT, and SMTP credentials
 ```
 
-Optional local inbox: `docker compose up mailpit` (UI at http://localhost:8025).
+### 2. Database (PostgreSQL + pgvector)
+
+**Option A — Hosted Postgres (Supabase or Neon):**
+Set `DATABASE_URL` in `.env` (for example `postgresql+psycopg://user:password@host:5432/dbname?sslmode=require`).
+
+**Option B — Local Docker Postgres (`pgvector/pgvector:pg16`):**
+```bash
+docker compose up -d postgres
+# Matches the default DATABASE_URL in .env.example:
+# postgresql+psycopg://reachout:reachout_dev_password@localhost:5432/reachout
+```
+
+Run Alembic migrations (`CREATE EXTENSION IF NOT EXISTS vector` + schema):
+```powershell
+Set-Location backend; .\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+### 3. LLM Providers (`LLM_PROVIDER_ORDER`)
+
+Reachout tries LLM providers in the order specified by `LLM_PROVIDER_ORDER` (for example `ollama,groq` locally or `groq,ollama` on a hosted server), then falls back to the deterministic template:
+
+- **Local Ollama (`ollama`)**: `ollama pull qwen2.5:3b` (`OLLAMA_URL`, `OLLAMA_MODEL`).
+- **Groq / OpenAI-compatible (`groq`)**: set `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL` in `.env` (automatically skipped if `LLM_API_KEY` is empty).
+
+Check live provider reachability via `GET /health/llm`.
+
+### 4. Backend (FastAPI + Seed Data)
+
+**Windows (PowerShell):**
+```powershell
+python -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+backend\.venv\Scripts\python.exe data\build_db.py
+backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
+```
+
+**macOS / Linux:**
+```bash
+cd backend && python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python ../data/build_db.py
+uvicorn app.main:app --reload
+```
+
+Optional founder email verification CLI (non-sending MX + SMTP RCPT probe):
+```powershell
+backend\.venv\Scripts\python.exe data\find_emails.py --delay 1.5
+```
+
+API docs will be at `http://localhost:8000/docs` and health check at `http://localhost:8000/health`.
+
+### 5. Backend Tests
+
+Tests run in isolation against temporary SQLite DBs and mocked SMTP/DNS — they never touch your hosted database or send real emails:
+```powershell
+backend\.venv\Scripts\python.exe -m pytest backend\tests -v
+```
+
+### 6. Local Email Inbox (Mailpit)
+
+```bash
+docker compose up -d mailpit
+```
+Mailpit web UI runs at `http://localhost:8025` (SMTP on `localhost:1025` when `EMAIL_PROVIDER=mailpit`).
+For Gmail SMTP test-sending, set `EMAIL_PROVIDER=smtp`, `SMTP_USER`, `SMTP_PASS` (Gmail App Password), and `TEST_RECIPIENT` in `.env`.
+
+### 7. Frontend (Next.js + Tailwind)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+### 8. Run Everything with Docker
+
+```bash
+# With hosted Postgres (Supabase/Neon in .env):
+docker compose up --build
+
+# Or with local Docker Postgres + Mailpit:
+docker compose --profile local-db --profile mailpit up --build
+```
 
 ### `.env.example`
 
 ```
-DATABASE_URL=sqlite:///./reachout.db
+DATABASE_URL=postgresql+psycopg://reachout:reachout_dev_password@localhost:5432/reachout
+LLM_PROVIDER_ORDER=ollama,groq
+OLLAMA_URL=http://localhost:11434
 OLLAMA_MODEL=qwen2.5:3b
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=
+LLM_MODEL=llama-3.1-8b-instant
+EMAIL_PROVIDER=mailpit
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=
 SMTP_PASS=
-TEST_RECIPIENT=
-USE_MAILPIT=true
+TEST_RECIPIENT=test@example.com
+MAILPIT_HOST=localhost
+MAILPIT_PORT=1025
+CORS_ORIGINS=http://localhost:3000
 ```
 
 ---

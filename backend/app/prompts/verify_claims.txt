@@ -1,0 +1,24 @@
+Extract every factual claim made in the cold email below about the candidate, the founder, or the startup, and verify each claim against the provided fact sheets.
+Do NOT treat polite questions or asks (such as asking for a 15-minute chat or asking whether the team takes interns) as factual claims.
+
+Return ONLY valid JSON:
+{
+  "passed": true or false,
+  "claims": [
+    {"claim": "short statement of the claim", "supported": true or false}
+  ],
+  "unsupported_claims": ["list of any unsupported claims, empty if passed is true"],
+  "notes": "short explanation"
+}
+
+ALLOWED FACTS (CANDIDATE):
+{user_facts}
+
+ALLOWED FACTS (FOUNDER & STARTUP):
+{founder_facts}
+
+EMAIL SUBJECT:
+{subject}
+
+EMAIL BODY:
+{body}
