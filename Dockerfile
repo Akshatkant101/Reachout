@@ -14,6 +14,8 @@ COPY data /app/data
 
 WORKDIR /app/backend
 
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+
 EXPOSE 8000
 
-CMD ["sh", "-c", "alembic upgrade head && python /app/data/build_db.py && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
