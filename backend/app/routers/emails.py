@@ -117,7 +117,12 @@ def create_draft(
 
     user_facts = match.user.fact_sheet or {}
     founder_facts = build_founder_fact_sheet(match.founder, match.founder.startup)
-    result = draft_and_verify_email(user_facts, founder_facts, match.reasons)
+    result = draft_and_verify_email(
+        user_facts,
+        founder_facts,
+        match.reasons,
+        scenario=payload.scenario,
+    )
 
     email = Email(
         match_id=match.id,

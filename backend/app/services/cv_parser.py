@@ -51,6 +51,8 @@ _COLLEGE_PATTERNS = [
     r"\bIIIT\s+[A-Za-z]+\b",
     r"\bIIM\s+[A-Za-z]+\b",
     r"\bBITS\s+Pilani(?:\s+[A-Za-z]+)?\b",
+    r"\bCollege\s+of\s+Engineering\s+[A-Za-z]+\b",
+    r"\b[A-Za-z]+\s+Institute\s+of\s+Technology\b",
     r"\bJadavpur\s+University\b",
     r"\bDelhi\s+Technological\s+University\b",
     r"\bDTU\b",
@@ -235,6 +237,62 @@ def _extract_explicit_interests(lines: list[str]) -> list[str]:
     return _normalize_list(explicit)
 
 
+_ROLE_PATTERN = re.compile(
+    r"\b(Founding\s+Engineer|Software\s+Engineering\s+Intern|Software\s+Engineer|Full[\s\-]?Stack\s+(?:Engineer|Developer)|Backend\s+(?:Engineer|Developer)|Frontend\s+(?:Engineer|Developer)|ML\s+Engineer|AI\s+Engineer|Data\s+Scientist|SDE(?:\s*Intern)?)\b",
+    re.IGNORECASE,
+)
+
+
+def _clean_project_line(raw: str) -> str:
+    cleaned = re.sub(r"[•*|]+", " ", raw).strip(" .:-")
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    if len(cleaned) > 120:
+        cleaned = cleaned[:117].rsplit(" ", 1)[0].rstrip(",;:")
+    return cleaned
+
+
+def _build_clean_summary(
+    degree: str,
+    college: str,
+    role: str,
+    companies: list[str],
+    skills: list[str],
+    projects: list[str],
+) -> str:
+    """Build a natural, grammatically clean 2-sentence bio from extracted facts."""
+    s1_parts: list[str] = []
+    if degree and college:
+        s1_parts.append(f"{degree} student at {college}")
+    elif college:
+        s1_parts.append(f"Developer from {college}")
+    elif degree:
+        s1_parts.append(f"{degree} graduate")
+
+    if role and companies:
+        s1_parts.append(f"currently working as {role} at {companies[0]}")
+    elif role:
+        s1_parts.append(f"with experience as {role}")
+    elif companies:
+        s1_parts.append(f"with experience at {', '.join(companies[:2])}")
+
+    sentence_1 = (", ".join(s1_parts) + ".") if s1_parts else ""
+
+    s2_parts: list[str] = []
+    if skills:
+        s2_parts.append(f"Focused on {', '.join(skills[:4])}")
+    if projects:
+        proj = _clean_project_line(projects[0])
+        if proj:
+            if s2_parts:
+                s2_parts.append(f"with hands-on work building {proj}")
+            else:
+                s2_parts.append(f"Built {proj}")
+    sentence_2 = (", ".join(s2_parts) + ".") if s2_parts else ""
+
+    combined = " ".join(p for p in (sentence_1, sentence_2) if p).strip()
+    return re.sub(r"\.\.+", ".", combined)
+
+
 def _rule_based_extract(cv_text: str) -> dict[str, Any]:
     """Deterministic fallback CV fact extractor when Ollama is unavailable."""
     lines = [ln.strip() for ln in cv_text.splitlines() if ln.strip()]
@@ -262,7 +320,7 @@ def _rule_based_extract(cv_text: str) -> dict[str, Any]:
 
     degree = ""
     deg_match = re.search(
-        r"\b(B\.?Tech|M\.?Tech|B\.?E\.?|B\.?Sc|M\.?Sc|MBA|Ph\.?D)[^\n,;|]{0,50}",
+        r"\b(B\.?Tech|M\.?Tech|B\.E\.?|B\.?Sc|M\.?Sc|MBA|Ph\.?D|Bachelor\s+of\s+(?:Engineering|Technology|Science))[^\n,;|]{0,50}",
         cv_text,
         flags=re.IGNORECASE,
     )
@@ -306,6 +364,11 @@ def _rule_based_extract(cv_text: str) -> dict[str, Any]:
         if re.search(rf"\b{re.escape(comp.lower())}\b", lower_text):
             companies.append(comp)
 
+    role = ""
+    role_match = _ROLE_PATTERN.search(cv_text)
+    if role_match:
+        role = re.sub(r"\s+", " ", role_match.group(1)).strip()
+
     interests = _extract_explicit_interests(lines)
 
     projects: list[str] = []
@@ -318,20 +381,13 @@ def _rule_based_extract(cv_text: str) -> dict[str, Any]:
         if in_projects and low in {"experience", "education", "skills", "achievements", "certifications", "interests"}:
             break
         if in_projects:
-            cleaned_line = ln.lstrip("-•* ").strip()
+            cleaned_line = _clean_project_line(ln.lstrip("-•* ").strip())
             if len(cleaned_line) > 8:
-                projects.append(cleaned_line[:140])
+                projects.append(cleaned_line)
             if len(projects) >= 3:
                 break
 
-    summary_parts = []
-    if degree or college:
-        summary_parts.append(" ".join(p for p in [degree, f"from {college}" if college else ""] if p))
-    if skills:
-        summary_parts.append(f"Skills include {', '.join(skills[:6])}.")
-    if projects:
-        summary_parts.append(f"Built {projects[0]}.")
-    summary = " ".join(summary_parts).strip() or (lines[0] if lines else "")
+    summary = _build_clean_summary(degree, college, role, companies, skills, projects) or (lines[0] if lines else "")
     if summary:
         inferred_fields.append("summary")
 
@@ -340,6 +396,7 @@ def _rule_based_extract(cv_text: str) -> dict[str, Any]:
             "name": name,
             "college": college,
             "degree": degree,
+            "role": role,
             "city": city,
             "skills": skills,
             "past_companies": companies,
@@ -368,6 +425,15 @@ def extract_facts_from_text(cv_text: str) -> dict[str, Any]:
             if not normalized["name"]:
                 normalized["name"] = _rule_based_extract(cleaned)["name"] or "Candidate"
                 inferred.append("name")
+            if not normalized["summary"] or len(normalized["summary"].split()) < 8:
+                normalized["summary"] = _build_clean_summary(
+                    normalized["degree"],
+                    normalized["college"],
+                    normalized["role"],
+                    normalized["past_companies"],
+                    normalized["skills"],
+                    normalized["projects"],
+                )
             if normalized["summary"]:
                 inferred.append("summary")
             if not any(normalized["links"].values()):

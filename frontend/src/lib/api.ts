@@ -133,6 +133,45 @@ export function setStoredUserId(id: number): void {
 export function clearStoredUserId(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(USER_ID_KEY);
+  invalidateApiCache();
+}
+
+const CACHE_TTL_MS = 20_000;
+const apiCache = new Map<string, { data: unknown; expiresAt: number }>();
+const inflightRequests = new Map<string, Promise<unknown>>();
+
+export function invalidateApiCache(prefix?: string): void {
+  if (!prefix) {
+    apiCache.clear();
+    return;
+  }
+  for (const key of Array.from(apiCache.keys())) {
+    if (key.startsWith(prefix)) {
+      apiCache.delete(key);
+    }
+  }
+}
+
+async function cachedGet<T>(path: string, ttlMs = CACHE_TTL_MS): Promise<T> {
+  const now = Date.now();
+  const cached = apiCache.get(path);
+  if (cached && cached.expiresAt > now) {
+    return cached.data as T;
+  }
+  const existing = inflightRequests.get(path);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const p = request<T>(path)
+    .then((data) => {
+      apiCache.set(path, { data, expiresAt: Date.now() + ttlMs });
+      return data;
+    })
+    .finally(() => {
+      inflightRequests.delete(path);
+    });
+  inflightRequests.set(path, p);
+  return p;
 }
 
 export async function checkHealth(): Promise<boolean> {
@@ -172,25 +211,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export async function uploadCv(file: File): Promise<ProfileResponse> {
   const form = new FormData();
   form.append("file", file);
-  return request<ProfileResponse>("/profile/upload", {
+  const res = await request<ProfileResponse>("/profile/upload", {
     method: "POST",
     body: form,
   });
+  invalidateApiCache();
+  return res;
 }
 
 export async function createProfile(
   name: string,
   factSheet: FactSheet
 ): Promise<ProfileResponse> {
-  return request<ProfileResponse>("/profile", {
+  const res = await request<ProfileResponse>("/profile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, fact_sheet: factSheet }),
   });
+  invalidateApiCache();
+  return res;
 }
 
 export async function getProfile(userId: number): Promise<ProfileResponse> {
-  return request<ProfileResponse>(`/profile/${userId}`);
+  return cachedGet<ProfileResponse>(`/profile/${userId}`);
 }
 
 export async function updateProfile(
@@ -198,35 +241,42 @@ export async function updateProfile(
   name: string,
   factSheet: FactSheet
 ): Promise<ProfileResponse> {
-  return request<ProfileResponse>(`/profile/${userId}`, {
+  const res = await request<ProfileResponse>(`/profile/${userId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, fact_sheet: factSheet }),
   });
+  invalidateApiCache(`/profile/${userId}`);
+  invalidateApiCache(`/matches/${userId}`);
+  return res;
 }
 
 export async function getMatches(userId: number): Promise<MatchItem[]> {
-  return request<MatchItem[]>(`/matches/${userId}`);
+  return cachedGet<MatchItem[]>(`/matches/${userId}`);
 }
 
 export async function getFounder(founderId: number): Promise<FounderSummary> {
-  return request<FounderSummary>(`/founders/${founderId}`);
+  return cachedGet<FounderSummary>(`/founders/${founderId}`, 60_000);
 }
 
 export async function draftEmail(params: {
   match_id?: number;
   user_id?: number;
   founder_id?: number;
+  scenario?: string;
 }): Promise<EmailResponse> {
-  return request<EmailResponse>("/emails/draft", {
+  const res = await request<EmailResponse>("/emails/draft", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
   });
+  invalidateApiCache("/outreach");
+  apiCache.set(`/emails/${res.id}`, { data: res, expiresAt: Date.now() + CACHE_TTL_MS });
+  return res;
 }
 
 export async function getEmail(emailId: number): Promise<EmailResponse> {
-  return request<EmailResponse>(`/emails/${emailId}`);
+  return cachedGet<EmailResponse>(`/emails/${emailId}`);
 }
 
 export async function updateEmail(
@@ -234,35 +284,43 @@ export async function updateEmail(
   subject: string,
   body: string
 ): Promise<EmailResponse> {
-  return request<EmailResponse>(`/emails/${emailId}`, {
+  const res = await request<EmailResponse>(`/emails/${emailId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ subject, body }),
   });
+  apiCache.set(`/emails/${emailId}`, { data: res, expiresAt: Date.now() + CACHE_TTL_MS });
+  invalidateApiCache("/outreach");
+  return res;
 }
 
 export async function sendTestEmail(
   emailId: number,
   files?: File[]
 ): Promise<SendEmailResponse> {
+  let res: SendEmailResponse;
   if (files && files.length > 0) {
     const form = new FormData();
     for (const file of files) {
       form.append("files", file);
     }
-    return request<SendEmailResponse>(`/emails/${emailId}/send`, {
+    res = await request<SendEmailResponse>(`/emails/${emailId}/send`, {
       method: "POST",
       body: form,
     });
+  } else {
+    res = await request<SendEmailResponse>(`/emails/${emailId}/send`, {
+      method: "POST",
+    });
   }
-  return request<SendEmailResponse>(`/emails/${emailId}/send`, {
-    method: "POST",
-  });
+  invalidateApiCache(`/emails/${emailId}`);
+  invalidateApiCache("/outreach");
+  return res;
 }
 
 export async function listOutreach(userId?: number | null): Promise<OutreachItem[]> {
   const qs = userId ? `?user_id=${userId}` : "";
-  return request<OutreachItem[]>(`/outreach${qs}`);
+  return cachedGet<OutreachItem[]>(`/outreach${qs}`);
 }
 
 export async function updateOutreach(
@@ -270,10 +328,12 @@ export async function updateOutreach(
   stage: OutreachStage,
   notes?: string
 ): Promise<OutreachItem> {
-  return request<OutreachItem>("/outreach", {
+  const res = await request<OutreachItem>("/outreach", {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id, stage, notes }),
   });
+  invalidateApiCache("/outreach");
+  return res;
 }
 

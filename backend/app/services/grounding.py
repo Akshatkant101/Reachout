@@ -173,44 +173,44 @@ def verify_grounding(
     body: str,
     user_facts: dict[str, Any],
     founder_facts: dict[str, Any],
+    use_llm: bool = False,
 ) -> dict[str, Any]:
     """Verify startup claims against startup description and candidate claims against candidate facts."""
     startup_claims, candidate_claims, unsupported = _deterministic_check(
         subject, body, user_facts, founder_facts
     )
 
-    prompt_tpl = _PROMPT_PATH.read_text(encoding="utf-8")
-    prompt = (
-        prompt_tpl.replace("{user_facts}", json.dumps(user_facts, ensure_ascii=False))
-        .replace("{founder_facts}", json.dumps(founder_facts, ensure_ascii=False))
-        .replace("{subject}", subject)
-        .replace("{body}", body)
-    )
-    llm_check = generate_json(prompt)
-    if llm_check is not None:
-        allowed_low = f"{_flatten_fact_text(user_facts)} {_flatten_fact_text(founder_facts)}".lower()
-        email_low = f"{subject}\n{body}".lower()
-        llm_unsupported = llm_check.get("unsupported_claims") or []
-        if isinstance(llm_unsupported, list):
-            for claim in llm_unsupported:
-                c_str = str(claim).strip()
-                c_low = c_str.lower()
-                # Ignore polite asks/questions misclassified by small LLMs as factual claims
-                if any(q in c_low for q in ("intern", "15-minute", "15 minute", "chat", "open to")):
-                    continue
-                # Ignore claims whose key factual tokens are already in the fact sheets or not even in the email
-                c_words = [
-                    w for w in re.findall(r"[a-zA-Z]{4,}", c_low)
-                    if w not in {"with", "from", "that", "this", "based", "student", "experience", "founder", "building"}
-                ]
-                if c_words:
-                    in_email = any(w in email_low for w in c_words)
-                    all_in_facts = all(w in allowed_low for w in c_words)
-                    if not in_email or all_in_facts:
+    if use_llm:
+        prompt_tpl = _PROMPT_PATH.read_text(encoding="utf-8")
+        prompt = (
+            prompt_tpl.replace("{user_facts}", json.dumps(user_facts, ensure_ascii=False))
+            .replace("{founder_facts}", json.dumps(founder_facts, ensure_ascii=False))
+            .replace("{subject}", subject)
+            .replace("{body}", body)
+        )
+        llm_check = generate_json(prompt)
+        if llm_check is not None:
+            allowed_low = f"{_flatten_fact_text(user_facts)} {_flatten_fact_text(founder_facts)}".lower()
+            email_low = f"{subject}\n{body}".lower()
+            llm_unsupported = llm_check.get("unsupported_claims") or []
+            if isinstance(llm_unsupported, list):
+                for claim in llm_unsupported:
+                    c_str = str(claim).strip()
+                    c_low = c_str.lower()
+                    if any(q in c_low for q in ("intern", "15-minute", "15 minute", "chat", "open to")):
                         continue
-                if c_str and c_str not in unsupported:
-                    unsupported.append(c_str)
-                    startup_claims.append({"claim": c_str, "supported": False})
+                    c_words = [
+                        w for w in re.findall(r"[a-zA-Z]{4,}", c_low)
+                        if w not in {"with", "from", "that", "this", "based", "student", "experience", "founder", "building"}
+                    ]
+                    if c_words:
+                        in_email = any(w in email_low for w in c_words)
+                        all_in_facts = all(w in allowed_low for w in c_words)
+                        if not in_email or all_in_facts:
+                            continue
+                    if c_str and c_str not in unsupported:
+                        unsupported.append(c_str)
+                        startup_claims.append({"claim": c_str, "supported": False})
 
     passed = len(unsupported) == 0
     return {

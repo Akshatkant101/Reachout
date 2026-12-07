@@ -190,3 +190,32 @@ def test_template_4_paragraph_length_110_to_150_and_links_and_skill_filter(monke
     combined = f"{result['subject']} {body}".lower()
     for banned in drafter.BANNED_FILLER_PHRASES:
         assert banned not in combined
+
+
+def test_5_stage_outreach_pipeline_relevance_and_scenarios(monkeypatch) -> None:
+    from app.services.outreach_pipeline import match_relevance, research_company, research_recipient
+
+    multi_project_user = {
+        **USER_FACTS,
+        "skills": ["Docker", "Python", "FastAPI", "RAG", "Tailwind", "Figma"],
+        "projects": [
+            "Static portfolio website built with Tailwind",
+            "Multi-agent RAG evaluation CLI using Python and FastAPI",
+        ],
+    }
+    company = research_company(FOUNDER_FACTS)
+    recipient = research_recipient(FOUNDER_FACTS)
+    relevance = match_relevance(multi_project_user, company, recipient)
+
+    assert company.startup_name == "KinetiQ AI"
+    assert recipient.first_name == "Aarav"
+    assert relevance.selected_projects[0].startswith("Multi-agent RAG")
+    assert "RAG" in relevance.selected_skills or "Python" in relevance.selected_skills
+
+    monkeypatch.setattr(drafter, "get_provider_order", lambda: ["ollama"])
+    monkeypatch.setattr(drafter, "is_provider_configured", lambda p: False)
+    referral_res = drafter.draft_and_verify_email(
+        multi_project_user, FOUNDER_FACTS, "", scenario="referral"
+    )
+    assert "pointing me toward the right person" in referral_res["body"].lower()
+    assert referral_res["grounding_passed"] is True

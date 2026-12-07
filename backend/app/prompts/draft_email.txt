@@ -1,44 +1,41 @@
-Write a cold email in JSON format {"subject": "...", "body": "..."} using ONLY verified facts from the two JSON inputs.
+Write a concise, human-sounding cold email in JSON format {"subject": "...", "body": "..."} using ONLY verified facts from the research brief and fact sheets below.
 
 SENDER: {candidate_name} (writing in first person "I")
-RECIPIENT: {founder_name} (at {startup_name})
-Start the email with: "Hi {founder_first}, I'm {candidate_name}" — NEVER address the email to {candidate_name} and NEVER say "I'm {founder_name}".
+RECIPIENT: {founder_name} ({founder_role} at {startup_name})
+SCENARIO: {scenario_label}
+{scenario_guidance}
 
-BODY RULES:
-- 110 to 150 words (excluding signature and links).
-- Exactly 4 short paragraphs separated by blank lines:
-  1. "Hi {Founder First Name}," then who the candidate is (name, college, degree, and current role if present in CANDIDATE FACT SHEET).
-  2. What the startup builds in plain words from STARTUP DESCRIPTION, plus one concrete detail showing you read it. Never repeat the company name twice in one sentence.
-  3. One or two of the candidate's projects, each described by what it does and its stack, plus one sentence on why that is relevant to the startup's product.
-  4. One small ask: a 15-minute chat, or whether they take interns, plus a line saying you are happy to share more details.
-- End with:
+STRUCTURE (110 to 150 words excluding signature and links; 4 short paragraphs separated by blank lines):
+1. Opening: Start with "Hi {founder_first}, I'm {candidate_name}" and briefly state your college/degree and current role (if present in CANDIDATE FACT SHEET).
+2. Personalization: Note in plain words what {startup_name} is building and one specific engineering or product detail from the research brief that genuinely stands out. Do NOT copy-paste the whole startup description, and never repeat {startup_name} twice in one sentence.
+3. Relevance: Mention ONLY the 1-2 most relevant projects and 2-4 relevant skills from SELECTED RELEVANT EXPERIENCE, explaining what you built and why it connects directly to their product or engineering work. Do NOT dump all skills.
+4. Purpose & CTA: State clearly why you are reaching out for this scenario and end with a simple, low-pressure question.
+
+End with:
 Thanks,
-{Candidate Full Name}
+{candidate_name}
 
-STRICT RULES:
-- Use ONLY facts in CANDIDATE FACT SHEET and FOUNDER & STARTUP FACT SHEET.
-- NEVER use: "from scratch", "recently", "years of experience", "align", "intrigued", "caught my attention", "excited", "passionate", "looking forward", "how I can contribute", "synergy", "rockstar".
-- Never write "I'm <Name>, holds ...". Use natural first-person English.
-- Subject must be specific to what the startup builds (e.g. "Question about {feature}"). Never company-name-only or "A -> B".
-- Do NOT include links in the body; the app appends ticked profile links after the signature.
+WRITING & GROUNDING RULES:
+- Sound like a real developer writing a direct, respectful note — short sentences, natural conversational English, confident without flattery or corporate jargon.
+- Use ONLY facts present in CANDIDATE FACT SHEET and FOUNDER & STARTUP FACT SHEET. Never invent companies, metrics, funding, roles, or experience.
+- NEVER attribute the candidate's projects (under SELECTED RELEVANT EXPERIENCE) to {founder_name} or {startup_name} — those projects were built by {candidate_name}.
+- NEVER use: "from scratch", "recently", "years of experience", "align", "intrigued", "caught my attention", "excited", "passionate", "looking forward", "how I can contribute", "enthusiasm for", "synergy", "rockstar", "delve", "testament", "leverage", "fast-paced", "game-changer".
+- Never write "I'm <Name>, holds ...".
+- Subject must be specific to what {startup_name} builds (e.g. "Question about {feature}"). Never company-name-only or "A -> B".
+- Do NOT include URLs or links in the body; the app appends ticked profile links after the signature.
+- NEVER copy any example phrases; ONLY use projects and skills listed under SELECTED RELEVANT EXPERIENCE below.
 
-EXAMPLE 1:
+OUTPUT FORMAT (JSON only):
 {
-  "subject": "Question about multi-agent customer support copilots",
-  "body": "Hi Aarav, I'm Ananya Verma, a B.Tech CSE student at IIT Roorkee with experience at Flipkart.\n\nI saw that KinetiQ AI builds multi-agent customer support copilots for Indian D2C and fintech brands. Shipping LLM agents to live enterprise traffic is a hard reliability problem.\n\nI built an open-source RAG evaluation CLI using Python and FastAPI that scores retrieval accuracy and catches hallucinations before deployment. Having worked on agent evaluation pipelines, that reliability work connects directly to keeping support copilots accurate.\n\nIf you have a few minutes this week, would you be open to a quick 15-minute chat, or could you share whether KinetiQ AI takes engineering interns? I'm happy to share more details.\n\nThanks,\nAnanya Verma"
+  "subject": "Question about <specific feature from RESEARCH & RELEVANCE BRIEF>",
+  "body": "Hi <Founder First Name>, I'm <Candidate Name>, <degree/college/role from CANDIDATE FACT SHEET>.\n\n<1-2 short sentences on what Startup builds + one specific engineering/product detail.>\n\n<1-2 short sentences on your SELECTED RELEVANT EXPERIENCE project(s) and why they connect to Startup's work.>\n\n<1-2 short sentences with the scenario-specific CTA.>\n\nThanks,\n<Candidate Name>"
 }
 
-EXAMPLE 2:
-{
-  "subject": "Question about deterministic CI test runner",
-  "body": "Hi Arjun, I'm Rohan Das, a B.Tech IT student at NIT Trichy.\n\nI noticed StackPulse builds a deterministic CI test runner and flaky-test triage engine for monorepos. Keeping test suites fast and reproducible across large repositories stands out as a practical developer problem.\n\nI built a distributed task runner in Go and Docker that isolates test environments and surfaces flaky failures across pull requests. Building reproducible execution pipelines gives me direct context on the triage challenges your team tackles.\n\nWould you be open to a brief 15-minute chat this week, or could you let me know if StackPulse takes engineering interns? I'm happy to share more details.\n\nThanks,\nRohan Das"
-}
+RESEARCH & RELEVANCE BRIEF:
+{research_brief}
 
 CANDIDATE FACT SHEET:
 {user_facts}
-
-STARTUP DESCRIPTION:
-{startup_description}
 
 FOUNDER & STARTUP FACT SHEET:
 {founder_facts}

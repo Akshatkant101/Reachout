@@ -81,6 +81,7 @@ export default function ComposePage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<File[]>([]);
+  const [scenario, setScenario] = useState("auto");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -192,7 +193,7 @@ export default function ComposePage() {
     if (!email) return;
     setRegenerating(true);
     try {
-      const fresh = await draftEmail({ match_id: email.match_id });
+      const fresh = await draftEmail({ match_id: email.match_id, scenario });
       toast({ title: "New draft generated", kind: "success" });
       router.push(`/compose/${fresh.id}`);
     } catch (err) {
@@ -455,6 +456,22 @@ export default function ComposePage() {
                   )}
                   Save &amp; check
                 </Button>
+                <select
+                  aria-label="Outreach scenario"
+                  value={scenario}
+                  onChange={(e) => setScenario(e.target.value)}
+                  className="h-8 rounded-lg border border-[#E2E1DC] bg-white px-2.5 text-[12px] text-[#1A1A18] focus:border-[#2A6F68] focus:outline-none dark:border-[#2A2A27] dark:bg-[#161614] dark:text-[#F2F2EE]"
+                >
+                  <option value="auto">Auto scenario</option>
+                  <option value="founder">Startup founder</option>
+                  <option value="internship">Internship</option>
+                  <option value="full_time">Full-time SWE</option>
+                  <option value="hiring_manager">Hiring manager</option>
+                  <option value="referral">Referral</option>
+                  <option value="hiring_post">Hiring post</option>
+                  <option value="intro_chat">Intro chat</option>
+                  <option value="freelance">Freelance</option>
+                </select>
                 <Button variant="ghost" size="sm" onClick={handleRegenerate} disabled={regenerating}>
                   {regenerating ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />

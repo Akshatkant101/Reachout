@@ -77,6 +77,7 @@ class DraftEmailRequest(BaseModel):
     match_id: int | None = None
     user_id: int | None = None
     founder_id: int | None = None
+    scenario: str = "auto"
 
 
 class UpdateEmailRequest(BaseModel):
